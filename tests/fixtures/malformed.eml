@@ -1,0 +1,6 @@
+From malformed sender
+Subject This is missing normal header separators
+Content-Type text/plain
+
+This message intentionally has malformed headers.
+The plugin should fail safely or extract what it can without blocking mail flow.

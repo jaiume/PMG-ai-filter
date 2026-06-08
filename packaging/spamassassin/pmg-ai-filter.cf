@@ -1,0 +1,21 @@
+# PMG AI Filter SpamAssassin rules.
+# Installed as /etc/mail/spamassassin/pmg-ai-filter.cf and included from custom.cf.
+
+loadplugin Mail::SpamAssassin::Plugin::PMGAIFilter /etc/mail/spamassassin/PMGAIFilter.pm
+
+header PMG_AI_SPAM_HIGH eval:pmg_ai_spam_high()
+describe PMG_AI_SPAM_HIGH OpenRouter AI classifier marked message as high-confidence spam
+score PMG_AI_SPAM_HIGH 4.0
+tflags PMG_AI_SPAM_HIGH net
+
+header PMG_AI_SPAM_MED eval:pmg_ai_spam_medium()
+describe PMG_AI_SPAM_MED OpenRouter AI classifier marked message as moderate-confidence spam
+score PMG_AI_SPAM_MED 2.0
+tflags PMG_AI_SPAM_MED net
+
+# Keep this disabled by default. Negative AI scores should only be enabled
+# after reviewing real traffic for false positives and false negatives.
+header PMG_AI_HAM_CONFIDENT eval:pmg_ai_ham_confident()
+describe PMG_AI_HAM_CONFIDENT OpenRouter AI classifier marked message as high-confidence ham
+score PMG_AI_HAM_CONFIDENT 0.0
+tflags PMG_AI_HAM_CONFIDENT net nice

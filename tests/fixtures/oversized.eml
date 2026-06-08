@@ -1,0 +1,34 @@
+From: Bulk Sender <promo@bulk-mail.example>
+To: Customer <customer@example.net>
+Subject: Huge promotional digest
+Date: Tue, 04 Jun 2026 12:45:00 +0000
+Message-ID: <oversized-001@example>
+Content-Type: text/plain; charset=UTF-8
+
+This fixture represents a large message. The plugin should send only a bounded
+body excerpt to OpenRouter, not the full raw email.
+
+Limited time offer. Click https://promo.example.invalid/deal for details.
+
+BEGIN REPEATED CONTENT
+Offer details line 001. This text is intentionally repetitive for truncation tests.
+Offer details line 002. This text is intentionally repetitive for truncation tests.
+Offer details line 003. This text is intentionally repetitive for truncation tests.
+Offer details line 004. This text is intentionally repetitive for truncation tests.
+Offer details line 005. This text is intentionally repetitive for truncation tests.
+Offer details line 006. This text is intentionally repetitive for truncation tests.
+Offer details line 007. This text is intentionally repetitive for truncation tests.
+Offer details line 008. This text is intentionally repetitive for truncation tests.
+Offer details line 009. This text is intentionally repetitive for truncation tests.
+Offer details line 010. This text is intentionally repetitive for truncation tests.
+Offer details line 011. This text is intentionally repetitive for truncation tests.
+Offer details line 012. This text is intentionally repetitive for truncation tests.
+Offer details line 013. This text is intentionally repetitive for truncation tests.
+Offer details line 014. This text is intentionally repetitive for truncation tests.
+Offer details line 015. This text is intentionally repetitive for truncation tests.
+Offer details line 016. This text is intentionally repetitive for truncation tests.
+Offer details line 017. This text is intentionally repetitive for truncation tests.
+Offer details line 018. This text is intentionally repetitive for truncation tests.
+Offer details line 019. This text is intentionally repetitive for truncation tests.
+Offer details line 020. This text is intentionally repetitive for truncation tests.
+END REPEATED CONTENT
