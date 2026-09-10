@@ -14,4 +14,8 @@ sub register_eval_rule {
   return 1;
 }
 
+sub register_hook {
+  return 1;
+}
+
 1;

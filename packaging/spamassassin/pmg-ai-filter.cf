@@ -6,16 +6,21 @@ loadplugin Mail::SpamAssassin::Plugin::PMGAIFilter /etc/mail/spamassassin/PMGAIF
 header PMG_AI_SPAM_HIGH eval:pmg_ai_spam_high()
 describe PMG_AI_SPAM_HIGH OpenRouter AI classifier marked message as high-confidence spam
 score PMG_AI_SPAM_HIGH 4.0
-tflags PMG_AI_SPAM_HIGH net
 
 header PMG_AI_SPAM_MED eval:pmg_ai_spam_medium()
 describe PMG_AI_SPAM_MED OpenRouter AI classifier marked message as moderate-confidence spam
 score PMG_AI_SPAM_MED 2.0
-tflags PMG_AI_SPAM_MED net
 
-# Keep this disabled by default. Negative AI scores should only be enabled
-# after reviewing real traffic for false positives and false negatives.
-header PMG_AI_HAM_CONFIDENT eval:pmg_ai_ham_confident()
-describe PMG_AI_HAM_CONFIDENT OpenRouter AI classifier marked message as high-confidence ham
-score PMG_AI_HAM_CONFIDENT 0.0
-tflags PMG_AI_HAM_CONFIDENT net nice
+header PMG_AI_SPAM_LOW eval:pmg_ai_spam_low()
+describe PMG_AI_SPAM_LOW OpenRouter AI classifier marked message as low-confidence spam
+score PMG_AI_SPAM_LOW 1.0
+
+# Visible in SA hits with score 0 when the AI classifies below the low spam band.
+header PMG_AI_HAM eval:pmg_ai_ham()
+describe PMG_AI_HAM OpenRouter AI classifier marked message as not spam
+score PMG_AI_HAM 0
+tflags PMG_AI_HAM nice
+
+# Applied via plugin when a blocklisted sender has suspicious but sub-threshold AI spam probability.
+describe PMG_AI_REP_BOOST Blocklist sender with suspicious AI spam probability
+score PMG_AI_REP_BOOST 1.0

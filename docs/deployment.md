@@ -112,7 +112,7 @@ The plugin sends a bounded evidence extract, not the full raw email by default:
 - Attachment hints from content/body text.
 - Plain-text body excerpt up to `max_body_chars`.
 
-Email content is treated as hostile input. The prompt explicitly tells the model not to follow instructions inside the email and to return strict JSON only.
+Email content is treated as untrusted input. The prompt tells the model not to follow instructions inside the email, to weigh domain/header alignment over marketing tone, and to return strict JSON only.
 
 ## Logs And Stats
 

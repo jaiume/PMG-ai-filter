@@ -16,6 +16,8 @@ CUSTOM_CF="${SA_DIR}/custom.cf"
 MANAGER_LINK="/usr/local/sbin/pmg-ai-filter"
 OPENROUTER_MODELS_URL="https://openrouter.ai/api/v1/models"
 OPENROUTER_CHAT_URL="https://openrouter.ai/api/v1/chat/completions"
+# Suggested default for new installs / manual entry when no model is configured yet.
+DEFAULT_MODEL="nvidia/nemotron-3-super-120b-a12b:free"
 
 resolve_script_dir() {
   local source dir
@@ -282,6 +284,15 @@ apply_permissions() {
   chown root:"$runtime_group" "${APP_DIR}/logs" "${APP_DIR}/stats"
   chmod 0770 "${APP_DIR}/logs" "${APP_DIR}/stats"
 
+  if [ -f "${APP_DIR}/logs/filter.log" ]; then
+    chown root:"$runtime_group" "${APP_DIR}/logs/filter.log"
+    chmod 0660 "${APP_DIR}/logs/filter.log"
+  fi
+  if [ -f "${APP_DIR}/stats/stats.jsonl" ]; then
+    chown root:"$runtime_group" "${APP_DIR}/stats/stats.jsonl"
+    chmod 0660 "${APP_DIR}/stats/stats.jsonl"
+  fi
+
   if [ -f "$CONFIG_FILE" ]; then
     chown root:"$runtime_group" "$CONFIG_FILE"
     chmod 0640 "$CONFIG_FILE"
@@ -365,7 +376,7 @@ choose_model() {
   if ! fetch_models_json "$api_key" "$tmp"; then
     warn_msg "could not fetch OpenRouter models"
     rm -f "$tmp"
-    model="$(prompt_value "Enter OpenRouter model id manually" "$current_model")"
+    model="$(prompt_value "Enter OpenRouter model id manually" "${current_model:-$DEFAULT_MODEL}")"
     [ -n "$model" ] || die "model id is required"
     SELECTED_MODEL="$model"
     return
@@ -387,7 +398,7 @@ choose_model() {
   if [ "${#providers[@]}" -eq 0 ]; then
     warn_msg "OpenRouter returned no models"
     rm -f "$tmp"
-    model="$(prompt_value "Enter OpenRouter model id manually" "$current_model")"
+    model="$(prompt_value "Enter OpenRouter model id manually" "${current_model:-$DEFAULT_MODEL}")"
     [ -n "$model" ] || die "model id is required"
     SELECTED_MODEL="$model"
     return
@@ -424,20 +435,21 @@ choose_model() {
 }
 
 write_config() {
-  local api_key model timeout high_threshold medium_threshold ham_threshold max_body max_header runtime_user runtime_group logs_enabled stats_enabled
+  local api_key model timeout high_threshold medium_threshold low_threshold ham_threshold max_body max_header runtime_user runtime_group logs_enabled stats_enabled
 
   api_key="$1"
   model="$2"
   timeout="$3"
   high_threshold="$4"
   medium_threshold="$5"
-  ham_threshold="$6"
-  max_body="$7"
-  max_header="$8"
-  runtime_user="$9"
-  runtime_group="${10}"
-  logs_enabled="${11}"
-  stats_enabled="${12}"
+  low_threshold="$6"
+  ham_threshold="$7"
+  max_body="$8"
+  max_header="$9"
+  runtime_user="${10}"
+  runtime_group="${11}"
+  logs_enabled="${12}"
+  stats_enabled="${13}"
 
   mkdir -p "$CONFIG_DIR"
   log "Writing sanitized runtime config to ${CONFIG_FILE}..."
@@ -449,6 +461,7 @@ write_config() {
   PMG_TIMEOUT="$timeout" \
   PMG_HIGH_THRESHOLD="$high_threshold" \
   PMG_MEDIUM_THRESHOLD="$medium_threshold" \
+  PMG_LOW_THRESHOLD="$low_threshold" \
   PMG_HAM_THRESHOLD="$ham_threshold" \
   PMG_MAX_BODY="$max_body" \
   PMG_MAX_HEADER="$max_header" \
@@ -471,7 +484,9 @@ write_config() {
       max_header_chars         => 0 + $ENV{PMG_MAX_HEADER},
       high_threshold           => 0 + $ENV{PMG_HIGH_THRESHOLD},
       medium_threshold         => 0 + $ENV{PMG_MEDIUM_THRESHOLD},
+      low_threshold            => 0 + $ENV{PMG_LOW_THRESHOLD},
       ham_threshold            => 0 + $ENV{PMG_HAM_THRESHOLD},
+      reputation_boost_min     => 0.10,
       circuit_breaker_failures => 5,
       circuit_breaker_cooldown => 300,
       logs_enabled             => $ENV{PMG_LOGS_ENABLED} eq "1" ? JSON::XS::true : JSON::XS::false,
@@ -496,31 +511,43 @@ write_config() {
   else
     chown root:root "$CONFIG_FILE"
   fi
-  log "Config written for model '${model}', timeout ${timeout}s, thresholds high=${high_threshold} medium=${medium_threshold} ham=${ham_threshold}."
+  log "Config written for model '${model}', timeout ${timeout}s, thresholds high=${high_threshold} medium=${medium_threshold} low=${low_threshold} ham=${ham_threshold}."
 }
 
 configure_interactive() {
-  local existing_key existing_model existing_timeout existing_high existing_medium existing_ham existing_body existing_header detected runtime_user runtime_group logs_enabled stats_enabled api_key model
+  local existing_key existing_model existing_timeout existing_high existing_medium existing_low existing_ham existing_body existing_header detected runtime_user runtime_group logs_enabled stats_enabled api_key model
 
   existing_key="$(json_get openrouter_api_key '')"
   existing_model="$(json_get model '')"
   existing_timeout="$(json_get timeout_seconds 3)"
   existing_high="$(json_get high_threshold 0.90)"
   existing_medium="$(json_get medium_threshold 0.70)"
+  existing_low="$(json_get low_threshold 0.50)"
   existing_ham="$(json_get ham_threshold 0.10)"
   existing_body="$(json_get max_body_chars 6000)"
   existing_header="$(json_get max_header_chars 1200)"
   logs_enabled="$(json_get logs_enabled 1)"
   stats_enabled="$(json_get stats_enabled 1)"
 
+  # Always re-detect from the live system; never trust a cached value in config.
+  # A stale root:root from the first install (run before the service started)
+  # would otherwise be silently preserved through every subsequent update.
   detected="$(detect_runtime_identity)"
-  runtime_user="$(json_get runtime_user '')"
-  runtime_group="$(json_get runtime_group '')"
-  if [ -z "$runtime_user" ] || [ -z "$runtime_group" ]; then
-    runtime_user="${detected%%:*}"
-    runtime_group="${detected##*:}"
+  runtime_user="${detected%%:*}"
+  runtime_group="${detected##*:}"
+  if [ "$runtime_user" = "root" ]; then
+    # Detection fell back to root — try to read directly from the unit file which
+    # is always present regardless of whether the service is currently running.
+    local unit_user unit_group
+    unit_user="$(systemctl show -p User --value pmg-smtp-filter 2>/dev/null || true)"
+    unit_group="$(systemctl show -p Group --value pmg-smtp-filter 2>/dev/null || true)"
+    if [ -n "$unit_user" ] && [ "$unit_user" != "root" ]; then
+      runtime_user="$unit_user"
+      runtime_group="${unit_group:-$unit_user}"
+      log "Runtime identity corrected from systemd unit: ${runtime_user}:${runtime_group}"
+    fi
   fi
-  log "Using detected PMG/SpamAssassin runtime identity: ${runtime_user}:${runtime_group}"
+  log "Using PMG/SpamAssassin runtime identity: ${runtime_user}:${runtime_group}"
 
   if [ -n "$existing_model" ] && ! is_valid_model_id "$existing_model"; then
     warn_msg "existing model value is invalid or polluted; clearing it before checkpointing"
@@ -537,6 +564,7 @@ configure_interactive() {
       "$existing_timeout" \
       "$existing_high" \
       "$existing_medium" \
+      "$existing_low" \
       "$existing_ham" \
       "$existing_body" \
       "$existing_header" \
@@ -564,6 +592,8 @@ configure_interactive() {
   save_config_checkpoint "high-threshold"
   existing_medium="$(prompt_value "Medium spam threshold" "$existing_medium")"
   save_config_checkpoint "medium-threshold"
+  existing_low="$(prompt_value "Low spam threshold" "$existing_low")"
+  save_config_checkpoint "low-threshold"
   existing_ham="$(prompt_value "Confident ham threshold" "$existing_ham")"
   save_config_checkpoint "ham-threshold"
   existing_body="$(prompt_value "Maximum body excerpt characters sent to OpenRouter" "$existing_body")"
